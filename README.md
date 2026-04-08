@@ -80,6 +80,7 @@ surprisingly well into editor UI palettes.
 └─ README.md
 
 ## Todo
+* fix screenshot automation so I don't need to always hit return
 ### not yet modeling:
 * contrast ratios (WCAG)
 * spatial adjacency (UI context)

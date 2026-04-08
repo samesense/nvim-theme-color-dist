@@ -1,23 +1,43 @@
 def get_repo_pal(wc):
     if wc.theme_pack == 'savitsky':
         return pathlib.Path('/Users/perry/projects/savitsky.nvim/lua/savitsky/palettes/') / f"{wc.img}.lua"
+    elif wc.theme_pack == 'maul':
+        return pathlib.Path('/Users/perry/projects/maul.nvim/lua/maul/palettes/') / f"{wc.img}.lua"
+    else:
+        raise ValueError(f"Unknown theme pack: {wc.theme_pack}")
 
 def mk_repo_reg(wc):
     if wc.theme_pack == 'savitsky':
         return pathlib.Path('/Users/perry/projects/savitsky.nvim/lua/savitsky/registry.lua')
+    elif wc.theme_pack == 'maul':
+        return pathlib.Path('/Users/perry/projects/maul.nvim/lua/savitsky/registry.lua')
+    else:
+        raise ValueError(f"Unknown theme pack: {wc.theme_pack}")
 
 def mk_repo_demo(wc):
     if wc.theme_pack == 'savitsky':
         return pathlib.Path('/Users/perry/projects/savitsky.nvim/lua/savitsky/registry.lua')
+    elif wc.theme_pack == 'maul':
+        return pathlib.Path('/Users/perry/projects/maul.nvim/lua/savitsky/registry.lua')
+    else:
+        raise ValueError(f"Unknown theme pack: {wc.theme_pack}")
 
 def mk_repo_png(wc):
     if wc.theme_pack == 'savitsky':
         return pathlib.Path('/Users/perry/projects/savitsky.nvim/docs/demo/') / f'{wc.img}.png'
+    elif wc.theme_pack == 'maul':
+        return pathlib.Path('/Users/perry/projects/maul.nvim/docs/demo/') / f'{wc.img}.png'
+    else:
+        raise ValueError(f"Unknown theme pack: {wc.theme_pack}")
 
 def mk_repo_json(wc):
     if wc.theme_pack == 'savitsky':
         # /Users/perry/projects/savitsky.nvim/docs/themes.json
         return pathlib.Path('/Users/perry/projects/savitsky.nvim/docs/themes.json')
+    elif wc.theme_pack == 'maul':
+        return pathlib.Path('/Users/perry/projects/maul.nvim/docs/themes.json')
+    else:
+        raise ValueError(f"Unknown theme pack: {wc.theme_pack}")
 
 rule split_theme_lua:
     """

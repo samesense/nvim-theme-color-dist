@@ -1,0 +1,9 @@
+palette=macchiato
+background: chroma_q25=6.97 q75=16.58 light_q25=10.99 light_q75=55.75 c_pass=813 l_pass=864 both_pass=400
+surface: chroma_q25=10.73 q75=19.10 light_q25=29.05 light_q75=67.20 c_pass=814 l_pass=1008 both_pass=404
+overlay: chroma_q25=13.95 q75=22.10 light_q25=52.75 light_q75=80.79 c_pass=814 l_pass=1172 both_pass=369
+text: chroma_q25=16.58 q75=29.68 light_q25=74.52 light_q75=85.40 c_pass=1085 l_pass=609 both_pass=260
+accent_red: chroma_q25=15.90 light_q10=69.36 light_q90=86.94 h_center=12.5 h_width=90.0 c_pass=1702 l_pass=945 h_pass=141 both_pass=0
+accent_warm: chroma_q25=29.68 light_q10=76.93 light_q90=85.13 h_center=92.0 h_width=90.0 c_pass=543 l_pass=467 h_pass=1185 both_pass=91
+accent_cool: chroma_q25=25.47 light_q10=72.74 light_q90=81.31 h_center=241.5 h_width=107.2 c_pass=837 l_pass=458 h_pass=708 both_pass=48
+accent_bridge: chroma_q25=29.68 light_q10=72.10 light_q90=72.10 h_center=308.9 h_width=0.0 c_pass=543 l_pass=0 h_pass=0 both_pass=0

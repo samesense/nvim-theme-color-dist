@@ -1,0 +1,9 @@
+palette=frappe
+background: chroma_q25=6.27 q75=17.23 light_q25=16.90 light_q75=45.68 c_pass=610 l_pass=600 both_pass=253
+surface: chroma_q25=10.51 q75=20.08 light_q25=33.45 light_q75=54.62 c_pass=610 l_pass=632 both_pass=208
+overlay: chroma_q25=14.19 q75=23.15 light_q25=54.62 light_q75=68.57 c_pass=610 l_pass=508 both_pass=108
+text: chroma_q25=17.23 q75=30.25 light_q25=62.41 light_q75=80.72 c_pass=813 l_pass=546 both_pass=234
+accent_red: chroma_q25=18.39 light_q10=67.80 light_q90=85.02 h_center=15.4 h_width=90.0 c_pass=1148 l_pass=448 h_pass=66 both_pass=0
+accent_warm: chroma_q25=30.25 light_q10=73.89 light_q90=81.33 h_center=89.4 h_width=90.0 c_pass=407 l_pass=185 h_pass=79 both_pass=0
+accent_cool: chroma_q25=23.21 light_q10=71.90 light_q90=79.26 h_center=242.1 h_width=108.8 c_pass=806 l_pass=206 h_pass=1610 both_pass=129
+accent_bridge: chroma_q25=30.25 light_q10=71.37 light_q90=71.37 h_center=314.2 h_width=0.0 c_pass=407 l_pass=0 h_pass=0 both_pass=0

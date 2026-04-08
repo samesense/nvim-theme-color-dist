@@ -5,7 +5,8 @@ include: "Snakefile_theme.py"
 
 CATPPUCCIN_DIST = "catppuccin/mocha.csv"
 # bads: witch / couple
-IMGS = {'savitsky': ('abstractBoxes', 'camels', 'bull', 'industry', 'man', 'forest', 'witch', 'couple',)}
+IMGS = {'savitsky': ('abstractBoxes', 'camels', 'bull', 'industry', 'man', 'forest', 'witch', 'couple',),
+        'maul':('maulWall', 'maulCircle', 'maulCircleDay')}
 #IMGS = {'savitsky': ('forest', 'witch', 'couple',)}
 #IMGS = {'savitsky': ('witch',)}
 
@@ -16,7 +17,8 @@ rule all:
         #END / "figures/hue.png",
         #SRC / "lua/savitsky/registry.lua",
         #expand(END / "savitsky/palettes/{img}.lua", img=IMGS['savitsky']),
-        expand(DOCS / "{theme_pack}_themes.json", theme_pack=('savitsky',)),
+        expand(DOCS / "{theme_pack}_themes.json", theme_pack=('savitsky','maul')),
+        expand(DOCS / 'demo/savitsky/{img}.png', img=IMGS['maul']),
         expand(DOCS / 'demo/savitsky/{img}.png', img=IMGS['savitsky']),
         expand(END / "figures/fill/{img}_fill.png", img=IMGS['savitsky']),
 
