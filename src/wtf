@@ -1,0 +1,72 @@
+Assuming unrestricted shared filesystem usage.
+host: m4Air
+Building DAG of jobs...
+Using shell: /bin/bash
+Provided cores: 1 (use --cores to define parallelism)
+Rules claiming more threads will be scaled down.
+Job stats:
+job                    count
+-------------------  -------
+all                        1
+gh_pages_theme_json        1
+render_screenshot          3
+split_theme_lua            3
+total                      8
+
+Select jobs to execute...
+Execute 1 jobs...
+
+[Wed Apr  8 19:26:08 2026]
+localrule split_theme_lua:
+    input: /Users/perry/projects/nvim-theme-color-dist/data/processed/maulCircleDay_theme.lua
+    output: /Users/perry/projects/nvim-theme-color-dist/src/lua/maul/palettes/maulCircleDay.lua
+    jobid: 33
+    reason: Missing output files: /Users/perry/projects/nvim-theme-color-dist/src/lua/maul/palettes/maulCircleDay.lua
+    wildcards: theme_pack=maul, img=maulCircleDay
+    resources: tmpdir=/var/folders/gh/4r_9r04934q2b1wk1q0xsssc0000gn/T
+Shell command: 
+        python split_theme.py             --in-lua /Users/perry/projects/nvim-theme-color-dist/data/processed/maulCircleDay_theme.lua             --out-palette /Users/perry/projects/nvim-theme-color-dist/src/lua/maul/palettes/maulCircleDay.lua             && stylua /Users/perry/projects/nvim-theme-color-dist/src/lua/maul/palettes/maulCircleDay.lua             && cp /Users/perry/projects/nvim-theme-color-dist/src/lua/maul/palettes/maulCircleDay.lua /Users/perry/projects/maul.nvim/lua/maul/palettes/maulCircleDay.lua
+        
+cp: /Users/perry/projects/maul.nvim/lua/maul/palettes/maulCircleDay.lua: No such file or directory
+RuleException:
+CalledProcessError in file "/Users/perry/projects/nvim-theme-color-dist/src/Snakefile_theme.py", line 53:
+Command 'set -euo pipefail;  
+        python split_theme.py             --in-lua /Users/perry/projects/nvim-theme-color-dist/data/processed/maulCircleDay_theme.lua             --out-palette /Users/perry/projects/nvim-theme-color-dist/src/lua/maul/palettes/maulCircleDay.lua             && stylua /Users/perry/projects/nvim-theme-color-dist/src/lua/maul/palettes/maulCircleDay.lua             && cp /Users/perry/projects/nvim-theme-color-dist/src/lua/maul/palettes/maulCircleDay.lua /Users/perry/projects/maul.nvim/lua/maul/palettes/maulCircleDay.lua' returned non-zero exit status 1.
+[Wed Apr  8 19:26:08 2026]
+Error in rule split_theme_lua:
+    message: None
+    jobid: 33
+    input: /Users/perry/projects/nvim-theme-color-dist/data/processed/maulCircleDay_theme.lua
+    output: /Users/perry/projects/nvim-theme-color-dist/src/lua/maul/palettes/maulCircleDay.lua
+    shell:
+        
+        python split_theme.py             --in-lua /Users/perry/projects/nvim-theme-color-dist/data/processed/maulCircleDay_theme.lua             --out-palette /Users/perry/projects/nvim-theme-color-dist/src/lua/maul/palettes/maulCircleDay.lua             && stylua /Users/perry/projects/nvim-theme-color-dist/src/lua/maul/palettes/maulCircleDay.lua             && cp /Users/perry/projects/nvim-theme-color-dist/src/lua/maul/palettes/maulCircleDay.lua /Users/perry/projects/maul.nvim/lua/maul/palettes/maulCircleDay.lua
+        
+        (command exited with non-zero exit code)
+Removing output files of failed job split_theme_lua since they might be corrupted:
+/Users/perry/projects/nvim-theme-color-dist/src/lua/maul/palettes/maulCircleDay.lua
+Shutting down, this might take some time.
+Exiting because a job execution failed. Look below for error messages
+[Wed Apr  8 19:26:08 2026]
+Error in rule split_theme_lua:
+    message: None
+    jobid: 33
+    input: /Users/perry/projects/nvim-theme-color-dist/data/processed/maulCircleDay_theme.lua
+    output: /Users/perry/projects/nvim-theme-color-dist/src/lua/maul/palettes/maulCircleDay.lua
+    shell:
+        
+        python split_theme.py             --in-lua /Users/perry/projects/nvim-theme-color-dist/data/processed/maulCircleDay_theme.lua             --out-palette /Users/perry/projects/nvim-theme-color-dist/src/lua/maul/palettes/maulCircleDay.lua             && stylua /Users/perry/projects/nvim-theme-color-dist/src/lua/maul/palettes/maulCircleDay.lua             && cp /Users/perry/projects/nvim-theme-color-dist/src/lua/maul/palettes/maulCircleDay.lua /Users/perry/projects/maul.nvim/lua/maul/palettes/maulCircleDay.lua
+        
+        (command exited with non-zero exit code)
+  % Total    % Received % Xferd  Average Speed   Time    Time     Time  Current
+                                 Dload  Upload   Total   Spent    Left  Speed
+  0     0    0     0    0     0      0      0 --:--:-- --:--:-- --:--:--     0  0     0    0     0    0     0      0      0 --:--:-- --:--:-- --:--:--     0100   149  100   131  100    18    288     39 --:--:-- --:--:-- --:--:--   328
+{"id":"OMthY9c8Asct","time":1775690768,"expires":1775733968,"event":"message","topic":"perry-runs","message":"colors failed 😭"}
+Complete log(s): /Users/perry/projects/nvim-theme-color-dist/src/.snakemake/log/2026-04-08T192607.102442.snakemake.log
+WorkflowError:
+At least one job did not complete successfully.
+Exception ignored in: <module 'threading' from '/Users/perry/.local/share/uv/python/cpython-3.11.14-macos-aarch64-none/lib/python3.11/threading.py'>
+Traceback (most recent call last):
+  File "/Users/perry/.local/share/uv/python/cpython-3.11.14-macos-aarch64-none/lib/python3.11/threading.py", line 1590, in _shutdown
+    lock.acquire()
+KeyboardInterrupt: 

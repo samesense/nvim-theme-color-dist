@@ -10,7 +10,7 @@ def mk_repo_reg(wc):
     if wc.theme_pack == 'savitsky':
         return pathlib.Path('/Users/perry/projects/savitsky.nvim/lua/savitsky/registry.lua')
     elif wc.theme_pack == 'maul':
-        return pathlib.Path('/Users/perry/projects/maul.nvim/lua/savitsky/registry.lua')
+        return pathlib.Path('/Users/perry/projects/maul.nvim/lua/maul/registry.lua')
     else:
         raise ValueError(f"Unknown theme pack: {wc.theme_pack}")
 
@@ -18,7 +18,7 @@ def mk_repo_demo(wc):
     if wc.theme_pack == 'savitsky':
         return pathlib.Path('/Users/perry/projects/savitsky.nvim/lua/savitsky/registry.lua')
     elif wc.theme_pack == 'maul':
-        return pathlib.Path('/Users/perry/projects/maul.nvim/lua/savitsky/registry.lua')
+        return pathlib.Path('/Users/perry/projects/maul.nvim/lua/maul/registry.lua')
     else:
         raise ValueError(f"Unknown theme pack: {wc.theme_pack}")
 
