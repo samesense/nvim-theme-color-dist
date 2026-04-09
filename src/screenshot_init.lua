@@ -50,9 +50,8 @@ local function trim(s)
 	return (s or ""):gsub("%s+$", ""):gsub("^%s+", "")
 end
 
--- Load deps + your local savitsky module
+-- Load catppuccin (theme pack module is loaded in run_screenshot)
 require("catppuccin")
-require("savitsky").setup()
 
 -- ------------------------------------------------------------
 -- Filesystem helpers
@@ -146,7 +145,8 @@ end
 --   run_screenshot(theme_name, file_path, start_line, out_path)
 -- ------------------------------------------------------------
 
-_G.run_screenshot = function(theme_name, file_path, start_line, out_path)
+_G.run_screenshot = function(theme_pack, theme_name, file_path, start_line, out_path)
+	assert(type(theme_pack) == "string" and theme_pack ~= "", "theme_pack must be a non-empty string")
 	assert(type(theme_name) == "string" and theme_name ~= "", "theme_name must be a non-empty string")
 	assert(type(file_path) == "string" and file_path ~= "", "file_path must be a non-empty string")
 	assert(type(start_line) == "number" and start_line >= 1, "start_line must be a number >= 1")
@@ -161,8 +161,10 @@ _G.run_screenshot = function(theme_name, file_path, start_line, out_path)
 		error("Cannot read file: " .. file_path)
 	end
 
-	-- Load theme (catppuccin override happens here)
-	require("savitsky").load(theme_name)
+	-- Load theme pack and apply theme
+	local pack = require(theme_pack)
+	pack.setup()
+	pack.load(theme_name)
 
 	-- Open file
 	vim.cmd("silent! edit " .. vim.fn.fnameescape(file_path))
