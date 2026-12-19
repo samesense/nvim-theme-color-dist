@@ -98,3 +98,66 @@ async def test_stdio_upload_and_retrieve(tmp_path):
             retrieved = await session.call_tool("get_theme_options", {"job_id": manifest["job_id"]})
             assert not retrieved.isError
             assert retrieved.content == result.content
+
+
+
+async def test_remote_mode_rejects_image_path(monkeypatch):
+    from nvim_theme_mcp import server as server_module
+    monkeypatch.setattr(server_module, "REMOTE", True)
+    with pytest.raises(ValueError, match="image_base64"):
+        await server_module.generate_theme_options(image_path="/etc/hosts")
+
+
+def test_http_args_and_loopback_guard():
+    from nvim_theme_mcp.server import main, parse_args
+    args = parse_args(["--transport", "streamable-http", "--port", "8766", "--remote"])
+    assert (args.transport, args.host, args.port, args.remote) == (
+        "streamable-http", "127.0.0.1", 8766, True)
+    with pytest.raises(SystemExit, match="non-loopback"):
+        main(["--transport", "streamable-http", "--host", "0.0.0.0"])
+
+
+async def test_http_remote_session(tmp_path):
+    """Real streamable-HTTP session in remote mode: tools list, path rejected."""
+    import socket
+    import time
+    import urllib.request
+    from mcp.client.streamable_http import streamable_http_client
+
+    with socket.socket() as sock:
+        sock.bind(("127.0.0.1", 0))
+        port = sock.getsockname()[1]
+    env = dict(os.environ, NVIM_THEME_MCP_OUTPUT=str(tmp_path),
+               PATH="/opt/homebrew/bin:" + os.environ.get("PATH", ""))
+    process = subprocess.Popen(
+        [sys.executable, "-m", "nvim_theme_mcp.server",
+         "--transport", "streamable-http", "--port", str(port), "--remote"],
+        env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+    try:
+        deadline = time.time() + 30
+        while True:
+            if process.poll() is not None:
+                raise AssertionError(process.stdout.read())
+            try:
+                urllib.request.urlopen(f"http://127.0.0.1:{port}/mcp", timeout=2)
+            except Exception as exc:  # 4xx/405 still means the server is up
+                if getattr(exc, "code", None) is not None:
+                    break
+                if time.time() > deadline:
+                    raise
+                time.sleep(0.25)
+            else:
+                break
+        async with streamable_http_client(f"http://127.0.0.1:{port}/mcp") as (read, write, _):
+            async with ClientSession(read, write) as session:
+                await session.initialize()
+                tools = await session.list_tools()
+                assert {t.name for t in tools.tools} == {
+                    "generate_theme_options", "get_theme_options"}
+                rejected = await session.call_tool(
+                    "generate_theme_options", {"image_path": "/etc/hosts"})
+                assert rejected.isError
+                assert "image_base64" in rejected.content[0].text
+    finally:
+        process.terminate()
+        process.wait(timeout=10)

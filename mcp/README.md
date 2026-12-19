@@ -139,3 +139,29 @@ uv run --locked python scripts/build_mcp_constraints.py
 The rebuild uses upstream analysis scripts with scikit-image's CIELAB conversion
 (the same conversion used by image extraction), so it requires no ignored raw or
 intermediate data. See `nvim_theme_mcp/assets/PROVENANCE.md` for pinned sources.
+
+
+## Remote use through a tunnel (e.g. ChatGPT)
+
+The same server can serve streamable HTTP on loopback, for exposure through
+an authenticated tunnel such as the OpenAI Secure MCP Tunnel:
+
+```sh
+NVIM_THEME_MCP_OUTPUT="$PWD/.mcp-jobs" \
+PATH="/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin" \
+.venv/bin/nvim-theme-mcp --transport streamable-http --host 127.0.0.1 --port 8766 --remote
+```
+
+Point the tunnel client at `http://127.0.0.1:8766/mcp`. The server refuses
+non-loopback binds: it has no auth of its own, so the tunnel is the auth
+boundary and the port must never be exposed directly.
+
+`--remote` hardens the tool surface for remote callers:
+
+- `image_path` is rejected, so a remote caller cannot read image files off
+  the Mac; photos must arrive as `image_base64`.
+- Results omit local filesystem paths and carry each theme's Lua inline
+  (`options[].lua`), since a remote caller cannot open `lua_path`.
+
+Jobs still land in `NVIM_THEME_MCP_OUTPUT` (or the default Application
+Support directory), and generation still makes no network calls.
