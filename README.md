@@ -87,3 +87,10 @@ surprisingly well into editor UI palettes.
 * perceptual salience interactions (future)
 * git under control
 * submodules
+
+## Local photo-to-theme MCP
+
+The new [MCP project](mcp/README.md) runs on a Mac and accepts an uploaded photo
+(base64) or a local image path. It returns dark and light gallery-style PNG
+previews, palette JSON, and Catppuccin Lua themes. Start with `uv sync --locked` at
+the repository root; see the MCP readme for client configuration and tool inputs.

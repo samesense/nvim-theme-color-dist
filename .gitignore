@@ -19,3 +19,11 @@ src/nextflow/
 src/nextflow
 src/.nextflow.log.*
 src/*log
+
+# Local MCP project
+.venv/
+__pycache__/
+.pytest_cache/
+dist/
+.mcp-jobs/
+.nvimlog
