@@ -1,11 +1,11 @@
 {
   "mcpServers": {
     "nvim-themes": {
-      "command": "/Users/perry/Documents/Codex/2026-12-18/i-want-to-work-on-https/nvim-theme-color-dist/.venv/bin/nvim-theme-mcp",
+      "command": "/Users/perry/projects/nvim-theme-color-dist/.venv/bin/nvim-theme-mcp",
       "args": [],
       "env": {
         "PATH": "/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin",
-        "NVIM_THEME_MCP_OUTPUT": "/Users/perry/Documents/Codex/2026-12-18/i-want-to-work-on-https/nvim-theme-color-dist/.mcp-jobs"
+        "NVIM_THEME_MCP_OUTPUT": "/Users/perry/projects/nvim-theme-color-dist/.mcp-jobs"
       }
     }
   }
