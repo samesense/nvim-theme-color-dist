@@ -14,6 +14,7 @@ import warnings
 
 from PIL import Image, ImageOps, UnidentifiedImageError
 from .preview import ASSETS, render
+from .assessment import assess_potential, assess_quality, contrast
 
 MAX_BYTES = 20 * 1024 * 1024
 MAX_PIXELS = 25_000_000
@@ -75,19 +76,25 @@ def run_step(script: str, args: list[str], directory: Path):
         raise RuntimeError(f"Theme generation failed at {script}; see {directory / (script + '.log')}")
 
 
-def contrast(a: str, b: str) -> float:
-    def luminance(color):
-        rgb = [int(color[i:i+2], 16)/255 for i in (1, 3, 5)]
-        linear = [c/12.92 if c <= .04045 else ((c+.055)/1.055)**2.4 for c in rgb]
-        return sum(c*w for c, w in zip(linear, (.2126, .7152, .0722)))
-    lo, hi = sorted([luminance(a), luminance(b)])
-    return (hi+.05)/(lo+.05)
+def prepare_photo(image_path=None, image_base64=None, crop=None):
+    image = read_photo(image_path, image_base64)
+    if crop is not None:
+        import math
+        if (len(crop) != 4 or not all(math.isfinite(v) for v in crop)
+                or not (0 <= crop[0] < crop[2] <= 1 and 0 <= crop[1] < crop[3] <= 1)):
+            raise ValueError("crop must be [left, top, right, bottom] fractions within 0..1.")
+        box = tuple(round(v * (image.width if i % 2 == 0 else image.height)) for i, v in enumerate(crop))
+        if box[0] >= box[2] or box[1] >= box[3]:
+            raise ValueError("crop is too small for this image.")
+        image = image.crop(box)
+    return image
 
 
-def generate(image_path: str | None = None, image_base64: str | None = None, name: str = "photo") -> dict:
+def generate(image_path: str | None = None, image_base64: str | None = None, name: str = "photo", crop: list[float] | None = None) -> dict:
     if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_-]{0,47}", name):
         raise ValueError("name must be 1–48 letters, digits, underscores or hyphens, starting with a letter or digit.")
-    image = read_photo(image_path, image_base64)
+    image = prepare_photo(image_path, image_base64, crop)
+    potential = assess_potential(image)
     job_id = uuid.uuid4().hex
     job = work_root() / job_id
     job.mkdir(parents=True, mode=0o700)
@@ -124,11 +131,13 @@ def generate(image_path: str | None = None, image_base64: str | None = None, nam
         entries = ",\n".join(f'      {key} = "{value}"' for key, value in sorted(colors.items()))
         lua.write_text(f'-- Generated from {name}; requires catppuccin/nvim\nrequire("catppuccin").setup({{\n  flavour = "{flavour}",\n  color_overrides = {{\n    {flavour} = {{\n{entries}\n    }},\n  }},\n}})\nvim.cmd("colorscheme catppuccin-{flavour}")\n')
         preview = render(source, colors, flavour, directory)
-        options.append(dict(mode=mode, flavour=flavour, colors=colors, preview_path=str(preview),
+        quality = assess_quality(colors, image, mode, fallback_elements,
+                                 json.loads((directory / "syntax.json").read_text()))
+        options.append(dict(quality=quality, mode=mode, flavour=flavour, colors=colors, preview_path=str(preview),
                             lua_path=str(lua), palette_path=str(palette_file),
                             fallback_elements=fallback_elements,
                             text_contrast=round(contrast(colors["base"], colors["text"]), 2)))
-    manifest = dict(job_id=job_id, name=name, source_path=str(source), options=options)
+    manifest = dict(source_potential=potential, crop=crop, job_id=job_id, name=name, source_path=str(source), options=options)
     (job / "result.json").write_text(json.dumps(manifest, indent=2))
     return manifest
 

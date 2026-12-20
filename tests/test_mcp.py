@@ -66,7 +66,12 @@ async def test_stdio_upload_and_retrieve(tmp_path):
         async with ClientSession(read, write) as session:
             await session.initialize()
             tools = await session.list_tools()
-            assert {t.name for t in tools.tools} == {"generate_theme_options", "get_theme_options"}
+            assert {t.name for t in tools.tools} == {"generate_theme_options", "get_theme_options", "assess_theme_potential", "assess_theme_quality"}
+            preflight = await session.call_tool("assess_theme_potential", {
+                "image_base64": base64.b64encode(photo_bytes()).decode()})
+            assert not preflight.isError
+            assert not json.loads(preflight.content[0].text)["generated"]
+            assert not list(tmp_path.iterdir())
             invalid = await session.call_tool("generate_theme_options", {"image_base64": "bad"})
             assert invalid.isError
             result = await session.call_tool("generate_theme_options", {
@@ -76,6 +81,8 @@ async def test_stdio_upload_and_retrieve(tmp_path):
             manifest = json.loads(result.content[0].text)
             assert [o["mode"] for o in manifest["options"]] == ["dark", "light"]
             for option, block in zip(manifest["options"], result.content[1:]):
+                assert option["quality"]["kind"] == "heuristic"
+                assert 0 <= option["quality"]["score"] <= 100
                 assert option["text_contrast"] >= 4.5
                 assert len(option["colors"]) == 26
                 assert Path(option["lua_path"]).is_file()
@@ -95,6 +102,9 @@ async def test_stdio_upload_and_retrieve(tmp_path):
                     env=dict(os.environ, XDG_CACHE_HOME=str(tmp_path / "cache")), capture_output=True, timeout=20)
                 assert process.returncode == 0, process.stderr.decode()
             assert manifest["options"][0]["colors"]["base"] != manifest["options"][1]["colors"]["base"]
+            scored = await session.call_tool("assess_theme_quality", {"job_id": manifest["job_id"]})
+            assert not scored.isError
+            assert json.loads(scored.content[0].text)["options"][0]["quality"] == manifest["options"][0]["quality"]
             retrieved = await session.call_tool("get_theme_options", {"job_id": manifest["job_id"]})
             assert not retrieved.isError
             assert retrieved.content == result.content
@@ -153,7 +163,7 @@ async def test_http_remote_session(tmp_path):
                 await session.initialize()
                 tools = await session.list_tools()
                 assert {t.name for t in tools.tools} == {
-                    "generate_theme_options", "get_theme_options"}
+                    "generate_theme_options", "get_theme_options", "assess_theme_potential", "assess_theme_quality"}
                 rejected = await session.call_tool(
                     "generate_theme_options", {"image_path": "/etc/hosts"})
                 assert rejected.isError

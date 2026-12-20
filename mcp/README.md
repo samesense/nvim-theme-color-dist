@@ -2,8 +2,8 @@
 
 A local Mac MCP server built from `nvim-theme-color-dist`'s newest branch, `maul` at
 `7e1de9d`. Upload a photo and receive **one dark and one light theme**, each with a
-PNG preview showing the source image, swatches, and syntax-colored code, plus
-palette JSON and ready-to-load Catppuccin Lua.
+PNG preview showing the source image, swatches with names and hex codes, and
+syntax-colored code, plus palette JSON and ready-to-load Catppuccin Lua.
 
 The server uses the upstream extraction → assignment → gap-filling scripts, forced
 to `mocha` and `latte`. Each step runs in a separate, seeded Python process. It
@@ -165,3 +165,75 @@ boundary and the port must never be exposed directly.
 
 Jobs still land in `NVIM_THEME_MCP_OUTPUT` (or the default Application
 Support directory), and generation still makes no network calls.
+
+## Google Drive export layout
+
+When saving a generated theme to Google Drive, use one folder per theme under the
+existing `nvim-themes` folder. Keep its source and outputs together:
+
+```text
+nvim-themes/<theme-name>/
+  <theme-name>-source.png
+  <theme-name>-dark.png
+  <theme-name>-light.png
+  <theme-name>-dark.lua
+  <theme-name>-light.lua
+```
+
+Use the original uploaded photo when it is available (retain its actual extension);
+otherwise upload the job's `source.png`, the normalized PNG working copy retained
+by the pipeline. Do not upload the preview card as the source photo.
+
+The agent performs Drive exports using its connected Google Drive tools; the MCP
+itself does not hold Drive credentials or automatically upload files. Locate the
+existing themes folder, reuse a matching theme subfolder, and include the source
+photo along with both previews and Lua files. Preserve file IDs when moving
+existing outputs; remove only verified source parents. Read back the destination
+folder to verify all five files are present before returning its link.
+
+## Assess potential before making a theme
+
+When the user asks “would this make a good theme?” or “how suitable is this
+photo?”, call `assess_theme_potential` first. It accepts exactly one `image_path`
+or `image_base64` with the same input limits as generation; remote callers must
+send base64. This tool only analyzes pixels in memory. It does not run the
+extraction/assignment pipeline, render images, create jobs or upload files.
+Generating themes remains a separate action requested by the user.
+
+Both assessment and generation accept optional `crop=[left, top, right, bottom]`
+fractions within 0..1 (after orientation normalization). Use the same crop for
+both calls. No crop is applied automatically: neutral-border advice can mistake
+intentional artwork for surrounding wall, so the agent should inspect the photo.
+
+Potential results contain a **0–100 heuristic for each dark/light option**, role
+coverage, possible missing roles and crop advice. Version `themeability-v1` samples
+at most 128×128 pixels. Background/surface/overlay/text weights are 20/10/10/20%;
+the four accent-role weights are 10% each. A role reaches full support at 2% pixel
+coverage. Core roles use learned Catppuccin L* bands expanded by 10 and a chroma
+ceiling max(q90+10,25). Accents use the L* band, chroma >=12, and learned hue bands
+expanded by 20 degrees, clamped to 30–90 degrees half-width. Coverage below 0.2%
+raises a missing-role note. These are estimates of direct source support, not a
+prediction of personal preference or a guarantee of the final result.
+
+Every newly generated option contains `quality` with a score, component breakdown,
+measurements and warnings. `source_potential` is also saved with the job.
+`assess_theme_quality(job_id)` evaluates saved results, including old jobs, without
+regenerating them or changing their files. It returns:
+
+- **Usability:** 45% readability, 35% syntax-accent separation, 20% UI layering.
+  Main text targets 4.5:1; a failure caps the total below 50. Comments target 3:1
+  using the resolved Neovim comment color, or overlay0 as a labeled estimate when
+  syntax metadata is unavailable. Secondary text and accent contrast target 4.5:1.
+  Readability weights main text/secondary text/comments/accents at 50/15/15/20%.
+  Accent separation averages pair distances, saturating at CIELAB deltaE76=18;
+  pairs below 12 are flagged. UI layers check base→surface0→surface1→surface2 in
+  the expected dark/light direction, reaching full credit at L* gaps of 5.
+- **Source fidelity, separately:** fraction of output colors within deltaE76=12
+  of a sampled source pixel, nearest-source distances and known fallback roles.
+  This estimates color adjustment; it does not identify exact synthesis provenance.
+
+Scores are versioned, deterministic, initially uncalibrated heuristics. A dark/light
+score difference below 5 recommends either mode. These are not aesthetic ratings or an
+accessibility certification. They do not yet simulate color-vision deficiencies,
+cover every highlight/plugin, or measure layout-specific readability. A useful
+monochrome theme can have low source suitability for this multicolor pipeline.

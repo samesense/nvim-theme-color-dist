@@ -71,6 +71,7 @@ def render(source: Path, colors: dict, flavour: str, directory: Path) -> Path:
         x, y = 30 + (index % 3)*115, 542 + (index // 3)*78
         draw.rounded_rectangle((x, y, x+100, y+32), radius=4, fill=colors[name])
         draw.text((x, y+38), name, font=small, fill=colors["subtext0"])
+        draw.text((x, y+56), colors[name].upper(), font=small, fill=colors["text"])
     draw.rounded_rectangle((400, 80, 1410, 872), radius=12, fill=resolved["background"])
     draw.rectangle((400, 80, 1410, 126), fill=colors["surface0"])
     draw.text((420, 94), "theme.py  +", font=small, fill=colors["text"])
