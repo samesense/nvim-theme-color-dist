@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import json
+import heapq
 from pathlib import Path
 
 import click
@@ -228,7 +229,7 @@ def get_role_pool(pool: pd.DataFrame, role: str, constraints: dict, *, relax: bo
 # ============================================================
 
 
-def pick_structural(pool: pd.DataFrame, constraints: dict):
+def pick_structural(pool: pd.DataFrame, constraints: dict, rng=None):
     polarity = constraints.get("polarity", "dark")
     is_dark = polarity != "light"
     pref_hue = constraints.get("photo_dark_hue")
@@ -322,6 +323,8 @@ def pick_structural(pool: pd.DataFrame, constraints: dict):
 
         best = None
         best_score = float("inf")
+        good = []
+        serial = 0
 
         for bg in bg_rows:
             for text in text_rows:
@@ -387,16 +390,25 @@ def pick_structural(pool: pd.DataFrame, constraints: dict):
                             if float(bg.chroma) < 6.0:
                                 score += (6.0 - float(bg.chroma)) * 1.5
 
+                        candidate = {"base": bg, "surface1": surf, "overlay1": over, "text": text}
                         if score < best_score:
                             best_score = score
-                            best = {
-                                "base": bg,
-                                "surface1": surf,
-                                "overlay1": over,
-                                "text": text,
-                            }
+                            best = candidate
+                        if rng is not None:
+                            # Keep only the best 64 valid structures; never relax feasibility for variety.
+                            serial += 1
+                            entry = (-float(score), serial, candidate)
+                            if len(good) < 64:
+                                heapq.heappush(good, entry)
+                            elif score < -good[0][0]:
+                                heapq.heapreplace(good, entry)
 
         if best:
+            if rng is not None:
+                good = sorted((entry for entry in good if -entry[0] <= best_score + 8),
+                              key=lambda entry: (-entry[0], entry[1]))
+                weights = np.exp(-np.array([-entry[0]-best_score for entry in good])/3)
+                return good[int(rng.choice(len(good), p=weights/weights.sum()))][2]
             return best
 
     return {}
@@ -520,6 +532,7 @@ def pick_accents(
     cool_rank_floor: float = 0.60,
     cool_min_deltal: float | None = None,
     accent_min_deltal: float | None = None,
+    rng=None,
 ):
     """
     Select accent colors from pool, respecting hue and L* separation constraints.
@@ -682,7 +695,11 @@ def pick_accents(
             if cand.empty:
                 break
 
-            row = cand.iloc[0]
+            # All surviving candidates have passed the existing role/readability gates.
+            count = min(4, len(cand)) if rng is not None else 1
+            weights = np.array([.55, .25, .13, .07])[:count]
+            index = int(rng.choice(count, p=weights/weights.sum())) if rng is not None else 0
+            row = cand.iloc[index]
             hx = norm_hex(row.hex)
 
             # Extra guard: if we somehow collided, skip forward
@@ -806,6 +823,7 @@ def row_to_dict(r):
 @click.command()
 @click.argument("color_pool_csv", type=click.Path(exists=True, path_type=Path))
 @click.option("--constraints-json", required=True, type=click.Path(exists=True))
+@click.option("--selection-seed", type=click.IntRange(0, 2**32-1), default=None, help="Sample among good candidates reproducibly; omit for legacy deterministic selection.")
 @click.option("--theme-name", default="painting")
 @click.option("--out-json", default="assignments.json", show_default=True)
 @click.option(
@@ -834,6 +852,7 @@ def row_to_dict(r):
     help="Override learned minimum L* separation for non-cool accents (default: use learned constraint).",
 )
 def main(
+    selection_seed,
     color_pool_csv,
     constraints_json,
     theme_name,
@@ -912,7 +931,8 @@ def main(
             pool.get("photo_warm_hue_conf", pd.Series([0.0])).dropna().iloc[0]
         )
 
-    assignments = pick_structural(pool, constraints)
+    rng = np.random.default_rng(selection_seed) if selection_seed is not None else None
+    assignments = pick_structural(pool, constraints, rng=rng)
     assignments = fill_ui(pool, assignments, constraints)
     assignments = pick_accents(
         pool,
@@ -921,6 +941,7 @@ def main(
         cool_rank_floor=cool_rank_floor,
         cool_min_deltal=cool_min_deltal,
         accent_min_deltal=accent_min_deltal,
+        rng=rng,
     )
 
     missing = [

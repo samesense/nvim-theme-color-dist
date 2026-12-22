@@ -237,3 +237,90 @@ score difference below 5 recommends either mode. These are not aesthetic ratings
 accessibility certification. They do not yet simulate color-vision deficiencies,
 cover every highlight/plugin, or measure layout-specific readability. A useful
 monochrome theme can have low source suitability for this multicolor pipeline.
+
+## Seeded variation and diversity selection
+
+Generation now tries **four candidates per dark/light mode** by default and still
+returns one image for each mode. Each candidate has a seed, independent extraction
+sampling, and seeded choices among the existing valid assignments. Structural
+selection samples among the 64 best valid structures within 8 objective units of
+the optimum, weighted by exp(-cost gap/3). Accents sample among the top four
+surviving ranked candidates with weights 55/25/13/7. No role constraints or
+feasibility checks are widened. The legacy assignment CLI stays deterministic
+unless `--selection-seed` is supplied.
+
+Among candidates within 8 quality points of the best, keep those within 15
+source-fidelity points of that group's best. Choose the one with the greatest
+minimum distance from saved same-mode palettes. Distance is weighted mean
+CIELAB deltaE76: 35% background, 20% surfaces, 10% text, 35% seven syntax accents.
+Without comparison history, prefer quality, then fidelity. Candidate summaries
+report eligibility, scores, distance, selected seed and distinct candidate count.
+`limited_novelty` is true when all candidates have the same measured palette or
+the selected candidate's nearest-history distance is below 6. These distances
+and tolerances are initial heuristics, not a guarantee of visual uniqueness.
+
+Additional `generate_theme_options` arguments:
+
+- `seed`: optional integer 0..4294967295. Omit for a new random master seed.
+- `candidate_count`: integer 1..8 per mode (default 4).
+- `history_job_ids`: optional list of up to 100 saved job IDs. Omit to compare
+  against the latest 100 completed local jobs; pass `[]` to ignore history.
+
+The result saves the master seed, candidate count, comparison job IDs and selected
+candidate seeds. **Exact replay** requires the same photo, crop, master seed,
+candidate count, reported `history_job_ids`, and unchanged code/constraints. A seed
+alone reproduces candidate colors; history changes can change which is selected.
+Malformed automatic-history entries are skipped; explicitly requested missing or
+invalid comparison jobs cause an error. Preflight assessment remains analysis only.
+
+This compares against local saved jobs, including the jobs underlying our current
+Drive exports. It does not access Google Drive or upload anything automatically.
+Unselected candidate artifacts remain in the job directory for inspection. More
+candidates take longer and use more disk space; adjust the client's tool timeout
+if necessary. The Mocha/Latte constraint profiles and their fixed mauve behavior
+remain unchanged for this experiment.
+
+## Theme potential, variation potential and novelty
+
+Preflight now reports two independent concepts for each mode. The existing
+`score` remains **theme potential** (the `themeability-v1` method is unchanged).
+The new `variation_potential` report estimates whether the source has alternative
+background and accent choices under the current role profiles. The combined
+report has `report_version="source-report-v2"`.
+
+Variation uses the same in-memory 128px sampling limit and role bands as preflight,
+with nearest-neighbor sampling to avoid inventing new colors at resized edges.
+Quantize Lab cells at 8/10/10, merge nearby cell centers within deltaE76=12,
+and count groups covering at least 0.2% of the whole sampled image (minimum two
+pixels). One choice gives no variation credit; four reach full credit. Weight
+background choices at 50% and the mean of four accent-role alternatives at 50%.
+Roles whose L*, chroma and hue ranges are effectively fixed are capped at one
+choice. The report lists counts, fixed roles and warnings, with low/medium/high
+bands at 0/40/75. It is versioned `variation-potential-v1`, uncalibrated, and
+estimates source alternatives rather than enumerating feasible final palettes.
+No theme generation, disk writes or Drive uploads occur in preflight.
+
+Generated options now show **`quality`, `source_fidelity` and `novelty`** as
+separate top-level fields. The nested `quality.source_fidelity` remains for
+compatibility. Novelty is the distance already used for selection, now presented
+as `novelty-v1`: 0 distance scores 0; distance >=20 scores 100. Below 6 is
+similar, 6–12 moderate, >=12 distinct. These are uncalibrated scales.
+No same-mode comparison history returns `score=null`, `rating="unavailable"`.
+A familiar palette can still have high quality; novelty never changes that score.
+
+`assess_theme_quality(job_id, history_job_ids?)` now returns the same three
+concepts separately for old and new jobs. By default novelty uses the current
+local library, excluding the assessed job itself. Pass an explicit history list
+to select the comparison set; `[]` gives no comparison. New generation saves
+novelty against its original selection history, so later library changes can
+change reassessed novelty while the saved generation report stays unchanged.
+
+To obtain more novelty from something already made, call
+`regenerate_theme_options(job_id, seed?, candidate_count=4, history_job_ids?)`.
+It reuses the source photo retained on the Mac, creates a new job and preserves
+the original outputs. The saved source is already oriented/cropped and is not
+cropped again. The new result records `source_job_id` and `inherited_crop`.
+Selection uses the same quality/fidelity tolerances and current constraints;
+some sources will continue to yield similar themes. Generate variants only when
+the user asks for them. Drive export remains a separate agent action, with the
+source and outputs together in their own theme folder.

@@ -66,7 +66,7 @@ async def test_stdio_upload_and_retrieve(tmp_path):
         async with ClientSession(read, write) as session:
             await session.initialize()
             tools = await session.list_tools()
-            assert {t.name for t in tools.tools} == {"generate_theme_options", "get_theme_options", "assess_theme_potential", "assess_theme_quality"}
+            assert {t.name for t in tools.tools} == {"generate_theme_options", "get_theme_options", "assess_theme_potential", "assess_theme_quality", "regenerate_theme_options"}
             preflight = await session.call_tool("assess_theme_potential", {
                 "image_base64": base64.b64encode(photo_bytes()).decode()})
             assert not preflight.isError
@@ -163,7 +163,7 @@ async def test_http_remote_session(tmp_path):
                 await session.initialize()
                 tools = await session.list_tools()
                 assert {t.name for t in tools.tools} == {
-                    "generate_theme_options", "get_theme_options", "assess_theme_potential", "assess_theme_quality"}
+                    "generate_theme_options", "get_theme_options", "assess_theme_potential", "assess_theme_quality", "regenerate_theme_options"}
                 rejected = await session.call_tool(
                     "generate_theme_options", {"image_path": "/etc/hosts"})
                 assert rejected.isError

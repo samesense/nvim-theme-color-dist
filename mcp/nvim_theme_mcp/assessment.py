@@ -3,6 +3,7 @@ import json
 from pathlib import Path
 
 import numpy as np
+from PIL import Image
 from skimage.color import rgb2lab
 
 VERSION = "themeability-v1"
@@ -20,9 +21,12 @@ def _report(score, components, measurements, notes):
                 limitation="Estimates technical suitability, not aesthetic taste. No color-vision simulation or accessibility certification.")
 
 
-def _samples(image):
+def _samples(image, nearest=False):
     copy = image.convert("RGB")
-    copy.thumbnail((128, 128))
+    if nearest:
+        copy.thumbnail((128, 128), resample=Image.Resampling.NEAREST)
+    else:
+        copy.thumbnail((128, 128))
     rgb = np.asarray(copy, dtype=float) / 255
     return rgb, rgb2lab(rgb).reshape(-1, 3)
 
@@ -41,8 +45,68 @@ def contrast(a, b):
     return (hi+.05)/(lo+.05)
 
 
+
+def _distinct_choices(lab, total_pixels):
+    """Coarse perceptual clusters; tiny patches/noise cannot count as extra choices."""
+    if not len(lab):
+        return 0
+    _, inverse = np.unique(np.floor(lab / [8, 10, 10]), axis=0, return_inverse=True)
+    counts = np.bincount(inverse)
+    centers = np.column_stack([np.bincount(inverse, weights=lab[:, i])/counts for i in range(3)])
+    groups = []
+    for index in np.argsort(-counts, kind="stable"):
+        center, count = centers[index], int(counts[index])
+        if groups:
+            distances = np.linalg.norm(np.array([g[0] for g in groups])-center, axis=1)
+            closest = int(np.argmin(distances))
+            if distances[closest] < 12:
+                old_center, old_count = groups[closest]
+                groups[closest] = ((old_center*old_count+center*count)/(old_count+count), old_count+count)
+                continue
+        groups.append((center, count))
+    return sum(count >= max(2, total_pixels*.002) for _, count in groups)
+
+
+def _variation_potential(lab, constraints, flavour):
+    counts, fixed, notes = {}, [], []
+    roles = ["background", "accent_red", "accent_warm", "accent_cool", "accent_bridge"]
+    lightness = lab[:, 0]
+    chroma = np.hypot(lab[:, 1], lab[:, 2])
+    hue = np.degrees(np.arctan2(lab[:, 2], lab[:, 1])) % 360
+    for role in roles:
+        lc, cc, hc = [constraints[k][flavour][role] for k in ("lightness", "chroma", "hue")]
+        mask = (lightness >= lc["q10"]-10) & (lightness <= lc["q90"]+10)
+        if role.startswith("accent"):
+            distance = np.abs((hue-hc["center"]+180) % 360-180)
+            mask &= (chroma >= 12) & (distance <= np.clip(hc["width"]/2+20, 30, 90))
+        else:
+            mask &= chroma <= max(cc["q90"]+10, 25)
+        count = _distinct_choices(lab[mask], len(lab))
+        if lc["q90"]-lc["q10"] < 1 and cc["q90"]-cc["q10"] < 1 and hc["width"] < 1:
+            fixed.append(role)
+            count = min(count, 1)
+        counts[role] = count
+    components = {role: _score(max(0, count-1)/3*100) for role, count in counts.items()}
+    background = components["background"]
+    accents = float(np.mean([components[role] for role in roles[1:]]))
+    score = _score(.5*background+.5*accents)
+    if counts["background"] <= 1:
+        notes.append("Few distinct supported backgrounds; rerolls may share a similar editor base.")
+    if accents < 50:
+        notes.append("Limited alternative accent choices; rerolls may reuse similar syntax colors.")
+    if fixed:
+        notes.append("Current constraint profiles fix these roles: " + ", ".join(fixed) + ".")
+    return dict(score=score, out_of=100, rating="high" if score >= 75 else "medium" if score >= 40 else "low",
+                kind="heuristic", version="variation-potential-v1", calibration="uncalibrated",
+                components=dict(background_choices=background, accent_choices=_score(accents)),
+                measurements=dict(distinct_supported_choices=counts, fixed_roles=fixed), notes=notes,
+                method="50% background alternatives, 50% mean alternatives across four accent roles; one choice earns zero, four earn full credit. Count coarse CIELAB clusters separated by about deltaE76=12 with >=0.2% image area (minimum two sampled pixels).",
+                limitation="Estimates source alternatives within preflight role bands, not the number of feasible final palettes. Does not generate themes or evaluate novelty against saved themes.")
+
+
 def assess_potential(image):
     rgb, lab = _samples(image)
+    _, variation_lab = _samples(image, nearest=True)
     lightness = lab[:, 0]
     chroma = np.hypot(lab[:, 1], lab[:, 2])
     hue = np.degrees(np.arctan2(lab[:, 2], lab[:, 1])) % 360
@@ -75,9 +139,10 @@ def assess_potential(image):
         if np.percentile(lightness, 95)-np.percentile(lightness, 5) < 25:
             notes.append("Limited lightness range; stronger text/background separation will require adjustment.")
         score = sum(components[role]*weight for role, weight in weights.items())
-        options.append(dict(mode=mode, flavour=flavour, **_report(score, components,
+        options.append(dict(mode=mode, flavour=flavour,
+            variation_potential=_variation_potential(variation_lab, constraints, flavour), **_report(score, components,
             dict(role_coverage_percent=coverage, pale_border_percent=round(100*pale_border, 1)), notes)))
-    return dict(version=VERSION, assessment="source_potential", generated=False,
+    return dict(version=VERSION, report_version="source-report-v2", assessment="source_potential", generated=False,
                 recommended_mode=max(options, key=lambda option: option["score"])["mode"] if abs(options[0]["score"]-options[1]["score"]) >= 5 else "either",
                 options=options,
                 method="Area-weighted 128px sample; learned Catppuccin role bands. Each role saturates at 2% source coverage; accents require Lab chroma >=12. This predicts direct role support, not guaranteed generation results.")

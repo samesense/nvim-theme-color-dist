@@ -15,6 +15,7 @@ import warnings
 from PIL import Image, ImageOps, UnidentifiedImageError
 from .preview import ASSETS, render
 from .assessment import assess_potential, assess_quality, contrast
+from .variation import load_history, choose_candidate
 
 MAX_BYTES = 20 * 1024 * 1024
 MAX_PIXELS = 25_000_000
@@ -63,14 +64,14 @@ def read_photo(image_path: str | None = None, image_base64: str | None = None) -
         raise ValueError("Cannot decode image; use a valid PNG, JPEG or WebP photo.") from exc
 
 
-def run_step(script: str, args: list[str], directory: Path):
+def run_step(script: str, args: list[str], directory: Path, seed: int = 0):
     packaged = Path(__file__).parent / "pipeline" / script
     checkout = Path(__file__).resolve().parents[2] / "src/bin" / script
     script_path = packaged if packaged.exists() else checkout
     # Upstream uses NumPy sampling: seed in each isolated subprocess for repeatable results.
-    runner = "import runpy,sys,numpy as np; np.random.seed(0); p=sys.argv.pop(1); runpy.run_path(p,run_name='__main__')"
+    runner = "import runpy,sys,numpy as np; np.random.seed(int(sys.argv.pop(1))); p=sys.argv.pop(1); runpy.run_path(p,run_name='__main__')"
     with (directory / f"{script}.log").open("w") as log:
-        result = subprocess.run([sys.executable, "-c", runner, str(script_path), *args], cwd=directory,
+        result = subprocess.run([sys.executable, "-c", runner, str(seed), str(script_path), *args], cwd=directory,
                                 stdout=log, stderr=subprocess.STDOUT, timeout=120)
     if result.returncode:
         raise RuntimeError(f"Theme generation failed at {script}; see {directory / (script + '.log')}")
@@ -90,9 +91,18 @@ def prepare_photo(image_path=None, image_base64=None, crop=None):
     return image
 
 
-def generate(image_path: str | None = None, image_base64: str | None = None, name: str = "photo", crop: list[float] | None = None) -> dict:
+def generate(image_path: str | None = None, image_base64: str | None = None, name: str = "photo", crop: list[float] | None = None,
+             seed: int | None = None, candidate_count: int = 4, history_job_ids: list[str] | None = None) -> dict:
     if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_-]{0,47}", name):
         raise ValueError("name must be 1–48 letters, digits, underscores or hyphens, starting with a letter or digit.")
+    if seed is not None and (isinstance(seed, bool) or not isinstance(seed, int) or not 0 <= seed < 2**32):
+        raise ValueError("seed must be an integer in 0..4294967295.")
+    if isinstance(candidate_count, bool) or not isinstance(candidate_count, int) or not 1 <= candidate_count <= 8:
+        raise ValueError("candidate_count must be an integer in 1..8.")
+    seed = uuid.uuid4().int % 2**32 if seed is None else seed
+    import numpy as np
+    rng = np.random.default_rng(seed)
+    history = load_history(work_root(), history_job_ids)
     image = prepare_photo(image_path, image_base64, crop)
     potential = assess_potential(image)
     job_id = uuid.uuid4().hex
@@ -102,42 +112,49 @@ def generate(image_path: str | None = None, image_base64: str | None = None, nam
     image.save(source)
     options = []
     for mode, flavour in (("dark", "mocha"), ("light", "latte")):
-        directory = job / mode
-        directory.mkdir()
-        constraints = str(ASSETS / "constraints.json")
-        pool, assignment, polished = [str(directory / f) for f in ("colors.csv", "assigned.json", "palette.json")]
-        run_step("extract_colors.py", [str(source), "--constraints-json", constraints,
-                 "--palette", flavour, "--out-csv", pool], directory)
-        run_step("assign_elements.py", [pool, "--constraints-json", constraints,
-                 "--theme-name", name, "--out-json", assignment], directory)
-        run_step("fill_gaps.py", ["--assignments-json", assignment, "--color-pool-csv", pool,
-                 "--constraints-json", constraints, "--out-json", polished, "--no-render"], directory)
-        assigned = json.loads(Path(polished).read_text())["assigned"]
-        colors = {key: value["hex"] for key, value in assigned.items() if value is not None}
-        fallback_elements = sorted(ELEMENTS - colors.keys())
-        # Degenerate inputs may not supply enough unique candidates even after gap filling.
-        baseline = dict(re.findall(r'(\w+)\s*=\s*"(#[0-9a-fA-F]{6})"',
-                                  (ASSETS / f"lua/catppuccin/palettes/{flavour}.lua").read_text()))
-        for key in fallback_elements:
-            colors[key] = baseline[key]
-        if any(not re.fullmatch(r"#[0-9a-fA-F]{6}", v) for v in colors.values()):
-            raise RuntimeError(f"Incomplete palette; inspect {polished}")
-        # Sparse/monochrome images can produce weak text contrast. Ensure basic readability.
-        if contrast(colors["base"], colors["text"]) < 4.5:
-            colors["text"] = max(("#ffffff", "#000000"), key=lambda v: contrast(colors["base"], v))
-        palette_file = directory / "colors.json"
-        palette_file.write_text(json.dumps(colors, indent=2))
-        lua = directory / "theme.lua"
-        entries = ",\n".join(f'      {key} = "{value}"' for key, value in sorted(colors.items()))
-        lua.write_text(f'-- Generated from {name}; requires catppuccin/nvim\nrequire("catppuccin").setup({{\n  flavour = "{flavour}",\n  color_overrides = {{\n    {flavour} = {{\n{entries}\n    }},\n  }},\n}})\nvim.cmd("colorscheme catppuccin-{flavour}")\n')
-        preview = render(source, colors, flavour, directory)
-        quality = assess_quality(colors, image, mode, fallback_elements,
-                                 json.loads((directory / "syntax.json").read_text()))
-        options.append(dict(quality=quality, mode=mode, flavour=flavour, colors=colors, preview_path=str(preview),
-                            lua_path=str(lua), palette_path=str(palette_file),
-                            fallback_elements=fallback_elements,
-                            text_contrast=round(contrast(colors["base"], colors["text"]), 2)))
-    manifest = dict(source_potential=potential, crop=crop, job_id=job_id, name=name, source_path=str(source), options=options)
+        candidates = []
+        for index in range(candidate_count):
+            candidate_seed = int(rng.integers(0, 2**32))
+            directory = job / mode / f"candidate-{index}"
+            directory.mkdir(parents=True)
+            constraints = str(ASSETS / "constraints.json")
+            pool, assignment, polished = [str(directory / f) for f in ("colors.csv", "assigned.json", "palette.json")]
+            run_step("extract_colors.py", [str(source), "--constraints-json", constraints,
+                     "--palette", flavour, "--out-csv", pool], directory, candidate_seed)
+            run_step("assign_elements.py", [pool, "--constraints-json", constraints,
+                     "--theme-name", name, "--out-json", assignment, "--selection-seed", str(candidate_seed)], directory, candidate_seed)
+            run_step("fill_gaps.py", ["--assignments-json", assignment, "--color-pool-csv", pool,
+                     "--constraints-json", constraints, "--out-json", polished, "--no-render"], directory, candidate_seed)
+            assigned = json.loads(Path(polished).read_text())["assigned"]
+            colors = {key: value["hex"] for key, value in assigned.items() if value is not None}
+            fallback_elements = sorted(ELEMENTS - colors.keys())
+            # Degenerate inputs may not supply enough unique candidates even after gap filling.
+            baseline = dict(re.findall(r'(\w+)\s*=\s*"(#[0-9a-fA-F]{6})"',
+                                      (ASSETS / f"lua/catppuccin/palettes/{flavour}.lua").read_text()))
+            for key in fallback_elements:
+                colors[key] = baseline[key]
+            if any(not re.fullmatch(r"#[0-9a-fA-F]{6}", v) for v in colors.values()):
+                raise RuntimeError(f"Incomplete palette; inspect {polished}")
+            # Sparse/monochrome images can produce weak text contrast. Ensure basic readability.
+            if contrast(colors["base"], colors["text"]) < 4.5:
+                colors["text"] = max(("#ffffff", "#000000"), key=lambda v: contrast(colors["base"], v))
+            palette_file = directory / "colors.json"
+            palette_file.write_text(json.dumps(colors, indent=2))
+            lua = directory / "theme.lua"
+            entries = ",\n".join(f'      {key} = "{value}"' for key, value in sorted(colors.items()))
+            lua.write_text(f'-- Generated from {name}; requires catppuccin/nvim\nrequire("catppuccin").setup({{\n  flavour = "{flavour}",\n  color_overrides = {{\n    {flavour} = {{\n{entries}\n    }},\n  }},\n}})\nvim.cmd("colorscheme catppuccin-{flavour}")\n')
+            preview = render(source, colors, flavour, directory)
+            quality = assess_quality(colors, image, mode, fallback_elements,
+                                     json.loads((directory / "syntax.json").read_text()))
+            candidates.append(dict(seed=candidate_seed, quality=quality, mode=mode, flavour=flavour, colors=colors, preview_path=str(preview),
+                                lua_path=str(lua), palette_path=str(palette_file),
+                                fallback_elements=fallback_elements,
+                                text_contrast=round(contrast(colors["base"], colors["text"]), 2)))
+        chosen, selection = choose_candidate(candidates, history, mode)
+        chosen["selection"] = selection
+        options.append(chosen)
+    manifest = dict(seed=seed, candidate_count=candidate_count,
+                    history_job_ids=[job["job_id"] for job in history], source_potential=potential, crop=crop, job_id=job_id, name=name, source_path=str(source), options=options)
     (job / "result.json").write_text(json.dumps(manifest, indent=2))
     return manifest
 
@@ -149,3 +166,15 @@ def get_job(job_id: str) -> dict:
     if not path.is_file():
         raise ValueError("Unknown or incomplete job.")
     return json.loads(path.read_text())
+
+
+def regenerate(job_id: str, seed=None, candidate_count=4, history_job_ids=None):
+    """Reuse a saved source working copy; it is already oriented/cropped."""
+    parent = get_job(job_id)
+    name = parent["name"][:40] + "-variant"
+    result = generate(image_path=parent["source_path"], name=name, seed=seed,
+                      candidate_count=candidate_count, history_job_ids=history_job_ids)
+    result["source_job_id"] = job_id
+    result["inherited_crop"] = parent.get("inherited_crop", parent.get("crop"))
+    (work_root() / result["job_id"] / "result.json").write_text(json.dumps(result, indent=2))
+    return result
